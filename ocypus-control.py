@@ -69,9 +69,9 @@ class OcypusController:
             try:
                 device = hid.device()
                 device.open_path(device_info['path'])
-                # Test if we can send a report
-                test_report = [REPORT_ID] + [0] * (REPORT_LENGTH - 1)
-                device.send_feature_report(test_report)
+                # Test with the LCD's output-report format.
+                test_report = self._build_report()
+                device.write(test_report)
                 
                 self.device = device
                 self.interface_number = interface_number
@@ -87,6 +87,17 @@ class OcypusController:
 
         print("Error: No working Ocypus interface found.")
         return False
+
+    @staticmethod
+    def _build_report(unit_flag: int = UNIT_FLAG_CELSIUS,
+                      tens: int = 0, ones: int = 0) -> bytes:
+        """Build the 65-byte output report expected by the LCD firmware."""
+        report = [0] * REPORT_LENGTH
+        report[1:4] = [REPORT_ID, 0xFF, 0xFF]
+        report[4] = unit_flag
+        report[SLOT_TENS] = tens
+        report[SLOT_ONES] = ones
+        return bytes(report)
 
     def close(self):
         """Closes the device connection."""
@@ -120,12 +131,8 @@ class OcypusController:
         ones = display_temp % 10
 
         try:
-            report = [REPORT_ID] + [0] * (REPORT_LENGTH - 1)
-            report[SLOT_TENS] = tens
-            report[SLOT_ONES] = ones
-            report[7] = unit_flag  # Temperature unit flag
-            
-            self.device.send_feature_report(report)
+            report = self._build_report(unit_flag, tens, ones)
+            self.device.write(report)
             return True
         except Exception as e:
             print(f"Error sending temperature: {e}")
@@ -138,8 +145,7 @@ class OcypusController:
             return False
 
         try:
-            report = [REPORT_ID] + [0] * (REPORT_LENGTH - 1)
-            self.device.send_feature_report(report)
+            self.device.write(self._build_report())
             return True
         except Exception as e:
             print(f"Error blanking display: {e}")
